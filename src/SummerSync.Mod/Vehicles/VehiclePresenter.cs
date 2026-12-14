@@ -1711,9 +1711,9 @@ namespace SummerSync.Unity.Vehicles
 
             vehicle.StartFollowing();
             vehicle.HoldParts();
-            vehicle.LockSeat(shared.Held && vehicle != driven);
             VehicleControls controls;
             bool hasDriver = DriverControls(shared.Id, out controls);
+            vehicle.LockSeat(shared.Held && vehicle != driven, hasDriver);
             vehicle.ShowControls(controls, hasDriver);
         }
 
@@ -1857,8 +1857,18 @@ namespace SummerSync.Unity.Vehicles
             private bool madeKinematic;
             private RigidbodyInterpolation interpolationBefore;
             private bool controllerOff;
+            // A seat shut by another machine's word is offered again for a moment now and then, while the vehicle stands still
+            // and no one this game can see drives it: that word can outlive the hold it was made for.
+            private const float SeatTrySeconds = 2.5f;
+            private const float SeatRetrySeconds = 10f;
+            private const int SeatTriesLogged = 2;
+
             private bool drivetrainOff;
             private bool seatLocked;
+            private bool seatOff;
+            private float seatTryAt;
+            private float seatOpenUntil;
+            private int seatTries;
             private bool ejectHooked;
             private bool ejectReported;
             private readonly Bounds shell;
@@ -3425,37 +3435,97 @@ namespace SummerSync.Unity.Vehicles
                 }
             }
 
-            /// <summary>Takes the offer of driving mode away while someone else is at the wheel, and gives it back.</summary>
-            public void LockSeat(bool locked)
+            /// <summary>
+            /// Takes the offer of driving mode away while someone else is at the wheel, and gives it back.
+            /// <paramref name="holderSeen"/>: another player is shown at its wheel now, so the offer stays away.
+            ///
+            /// Such a word can outlive the hold it was made for (a vehicle let go of as it was taken, a flag the host has
+            /// since found to be stale). A seat shut for good would keep the local player out of a car nobody drives for the
+            /// rest of the session, so it is offered again for a moment now and then while the vehicle stands still and no
+            /// one this game can see drives it: the claim that follows settles it either way, taken or given back.
+            /// </summary>
+            public void LockSeat(bool locked, bool holderSeen)
             {
-                if (driveMachine == null || locked == seatLocked)
+                if (driveMachine == null)
                 {
                     return;
                 }
 
-                seatLocked = locked;
-                if (locked && driveMachine.ActiveStateName == OfferState)
+                if (locked != seatLocked)
                 {
-                    // The local player stands at the door with "ENTER DRIVING MODE" on screen.
-                    FsmString interaction = FsmVariables.GlobalVariables.FindFsmString("GUIinteraction");
-                    FsmBool drive = FsmVariables.GlobalVariables.FindFsmBool("GUIdrive");
-                    if (interaction != null)
+                    seatLocked = locked;
+                    seatTries = 0;
+                    seatOff = locked;
+                    driveMachine.enabled = !locked;
+                    if (locked)
                     {
-                        interaction.Value = string.Empty;
+                        seatTryAt = Time.time + SeatRetrySeconds;
+                        TakeOfferAway();
                     }
 
-                    if (drive != null)
-                    {
-                        drive.Value = false;
-                    }
+                    log.Info(
+                        LogCategory.Vehicle,
+                        locked
+                            ? "Someone else drives '" + Root.name + "': its driver's seat is not offered here."
+                            : "Nobody else drives '" + Root.name + "' now: its driver's seat is offered again.");
+                    return;
                 }
 
-                driveMachine.enabled = !locked;
-                log.Info(
-                    LogCategory.Vehicle,
-                    locked
-                        ? "Someone else drives '" + Root.name + "': its driver's seat is not offered here."
-                        : "Nobody else drives '" + Root.name + "' now: its driver's seat is offered again.");
+                if (!seatLocked)
+                {
+                    return;
+                }
+
+                bool mayTry = !holderSeen && AtRest;
+                if (seatOff)
+                {
+                    if (!mayTry || Time.time < seatTryAt)
+                    {
+                        return;
+                    }
+
+                    seatOff = false;
+                    seatOpenUntil = Time.time + SeatTrySeconds;
+                    driveMachine.enabled = true;
+                    seatTries++;
+                    if (seatTries <= SeatTriesLogged)
+                    {
+                        log.Info(
+                            LogCategory.Vehicle,
+                            "'" + Root.name + "' is said to be in someone else's hand, but it stands still and nobody this game can see drives it: its driver's seat is offered for a moment.");
+                    }
+
+                    return;
+                }
+
+                if (holderSeen || !AtRest || Time.time >= seatOpenUntil)
+                {
+                    seatOff = true;
+                    driveMachine.enabled = false;
+                    seatTryAt = Time.time + SeatRetrySeconds;
+                    TakeOfferAway();
+                }
+            }
+
+            // The game's offer, off the screen while the seat is not offered: the prompt is the trigger's own machine's.
+            private void TakeOfferAway()
+            {
+                if (driveMachine == null || driveMachine.ActiveStateName != OfferState)
+                {
+                    return;
+                }
+
+                FsmString interaction = FsmVariables.GlobalVariables.FindFsmString("GUIinteraction");
+                FsmBool drive = FsmVariables.GlobalVariables.FindFsmBool("GUIdrive");
+                if (interaction != null)
+                {
+                    interaction.Value = string.Empty;
+                }
+
+                if (drive != null)
+                {
+                    drive.Value = false;
+                }
             }
 
             /// <summary>
@@ -3506,16 +3576,17 @@ namespace SummerSync.Unity.Vehicles
             /// </summary>
             public void Restore(bool keepPartsHeld)
             {
-                if (!Following && !seatLocked)
+                if (!Following && !seatLocked && !seatOff)
                 {
                     return;
                 }
 
                 World.Optimizer.Wake(Root);
 
-                if (seatLocked)
+                if (seatLocked || seatOff)
                 {
                     seatLocked = false;
+                    seatOff = false;
                     if (driveMachine != null)
                     {
                         driveMachine.enabled = true;

@@ -461,6 +461,19 @@ namespace SummerSync.Core.Vehicles
         public string BeltPath { get; internal set; }
 
         /// <summary>
+        /// Whether the seat's belt is the mirror image of the driver's across the vehicle: true for a seat on the other
+        /// side of the car, false for one behind the driver, which takes the same side and is moved back by
+        /// <see cref="BeltShift"/> instead.
+        /// </summary>
+        public bool BeltMirror { get; internal set; }
+
+        /// <summary>
+        /// For a belt that is not mirrored: how far the copy is moved from the driver's belt, in the vehicle's own
+        /// coordinates (x to its right, y up, z to its front). Never null.
+        /// </summary>
+        public float[] BeltShift { get; internal set; }
+
+        /// <summary>
         /// Whether the seat is offered only while another player is at the wheel. A seat that is where the game offers the
         /// wheel itself (the moped's, right behind its driver's) took the offer of it from a player alone: they stood at
         /// the vehicle, were offered the seat with the same key, and never got to drive (two reports of 2026-11-29 and
@@ -889,6 +902,12 @@ namespace SummerSync.Core.Vehicles
                     {
                         throw new FormatException(what + " has a belt '" + belt + "'; it can be handle, buckle or none.");
                     }
+
+                    // Mirrored across the vehicle unless it says otherwise: the seat behind the driver takes the same side
+                    // and is only moved back.
+                    seat.BeltMirror = !one.ContainsKey("beltMirror") || Flag(one, "beltMirror", what);
+                    double[] shift = one.ContainsKey("beltShift") ? JsonReader.Numbers(one, "beltShift", 3, what) : new double[] { 0, 0, 0 };
+                    seat.BeltShift = new[] { (float)shift[0], (float)shift[1], (float)shift[2] };
 
                     if (seat.Name.Length == 0 || seat.Reach <= 0f || seat.Reach > 2f)
                     {

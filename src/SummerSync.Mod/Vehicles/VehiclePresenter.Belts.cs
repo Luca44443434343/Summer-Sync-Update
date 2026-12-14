@@ -146,7 +146,7 @@ namespace SummerSync.Unity.Vehicles
             var belt = new MirroredBelt { Vehicle = vehicle, Seat = seat, Kind = place.Belt };
             if (place.Belt == SeatBelt.Handle)
             {
-                belt.Copy = MirrorCopy(vehicle.Root, original, original.name + " (SummerSync passenger)");
+                belt.Copy = MirrorCopy(vehicle.Root, original, original.name + " (SummerSync passenger)", place.BeltMirror, place.BeltShift);
                 belt.Pivot = belt.Copy.transform.Find("HandleUpPivot");
                 belt.Handle = belt.Pivot == null ? null : belt.Pivot.Find("SeatbeltHandle");
                 Transform fastened = belt.Copy.transform.Find("Fastened_mesh");
@@ -167,7 +167,7 @@ namespace SummerSync.Unity.Vehicles
             }
             else
             {
-                // The lap belt: the driver's closed one, mirrored, and a point mirrored from the driver's buckle.
+                // The lap belt: the driver's closed one, mirrored (or moved back), and a point from the driver's buckle.
                 Transform closed = original.Find("Close");
                 Transform buckle = original.Find("BuckleUp");
                 Transform passenger = original.Find("Passenger");
@@ -178,22 +178,26 @@ namespace SummerSync.Unity.Vehicles
                     return null;
                 }
 
-                belt.Copy = MirrorCopy(vehicle.Root, closed, "Close (SummerSync passenger)");
+                belt.Copy = MirrorCopy(vehicle.Root, closed, "Close (SummerSync passenger)", place.BeltMirror, place.BeltShift);
                 belt.Copy.SetActive(false);
                 belt.Fastened = belt.Copy;
                 belt.Unbuckled = passenger == null ? null : passenger.gameObject;
                 var point = new GameObject("BuckleUp (SummerSync passenger)");
                 point.transform.parent = belt.Copy.transform.parent;
                 Vector3 at = vehicle.Root.InverseTransformPoint(buckle.position);
-                point.transform.position = vehicle.Root.TransformPoint(new Vector3(-at.x, at.y, at.z));
+                point.transform.position = vehicle.Root.TransformPoint(
+                    new Vector3(place.BeltMirror ? -at.x : at.x, at.y, at.z)
+                    + new Vector3(place.BeltShift[0], place.BeltShift[1], place.BeltShift[2]));
                 belt.Buckle = point.transform;
             }
 
             belts.Add(belt);
             log.Info(
                 LogCategory.Passenger,
-                "The " + place.Name + " seat of '" + vehicle.Root.name + "' has a belt: the driver's '" + place.BeltPath + "', mirrored ("
-                + (place.Belt == SeatBelt.Handle ? "a handle, taken to the lock" : "a lap belt, a click") + ").");
+                "The " + place.Name + " seat of '" + vehicle.Root.name + "' has a belt: the driver's '" + place.BeltPath + "', "
+                + (place.BeltMirror ? "mirrored" : "the same way round")
+                + (place.BeltShift[0] != 0f || place.BeltShift[1] != 0f || place.BeltShift[2] != 0f ? " and moved to it" : string.Empty)
+                + " (" + (place.Belt == SeatBelt.Handle ? "a handle, taken to the lock" : "a lap belt, a click") + ").");
             return belt;
         }
 
@@ -498,10 +502,11 @@ namespace SummerSync.Unity.Vehicles
 
         /// <summary>
         /// A copy of what is drawn of <paramref name="original"/> and below it, as the mirror image of it across the vehicle
-        /// (its x to -x): the same meshes and materials, skinned ones on the copy's own bones, and nothing else of the game's
-        /// (no machine, no collider), so that the copy does nothing by itself. It hangs where the original does.
+        /// (its x to -x) or, for a seat behind the driver, the same way round and moved by <paramref name="shift"/>: the
+        /// same meshes and materials, skinned ones on the copy's own bones, and nothing else of the game's (no machine, no
+        /// collider), so that the copy does nothing by itself. It hangs where the original does.
         /// </summary>
-        private static GameObject MirrorCopy(Transform vehicle, Transform original, string name)
+        private static GameObject MirrorCopy(Transform vehicle, Transform original, string name, bool mirror, float[] shift)
         {
             var map = new Dictionary<Transform, Transform>();
             GameObject copy = CopyShape(original, null, map);
@@ -509,15 +514,17 @@ namespace SummerSync.Unity.Vehicles
             CopySkins(original, map);
 
             // In the vehicle's own coordinates, a reflection across x = 0: the place's x and the turn about y and z change
-            // sign, and so does the size along x, which mirrors everything below it.
+            // sign, and so does the size along x, which mirrors everything below it. A copy that is not mirrored is moved
+            // instead, by the distance from the driver's seat to the one it is made for.
             Transform made = copy.transform;
             made.parent = vehicle;
             Vector3 place = vehicle.InverseTransformPoint(original.position);
             Quaternion turn = Quaternion.Inverse(vehicle.rotation) * original.rotation;
             Vector3 size = original.lossyScale;
-            made.localPosition = new Vector3(-place.x, place.y, place.z);
-            made.localRotation = new Quaternion(turn.x, -turn.y, -turn.z, turn.w);
-            made.localScale = new Vector3(-size.x, size.y, size.z);
+            made.localPosition = new Vector3(mirror ? -place.x : place.x, place.y, place.z)
+                + new Vector3(shift[0], shift[1], shift[2]);
+            made.localRotation = mirror ? new Quaternion(turn.x, -turn.y, -turn.z, turn.w) : turn;
+            made.localScale = mirror ? new Vector3(-size.x, size.y, size.z) : size;
             if (original.parent != null && original.parent != vehicle)
             {
                 // Under the same parent, so that it is switched off with the vehicle's details far from the player.

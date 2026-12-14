@@ -1470,6 +1470,13 @@ namespace SummerSync.Core.Objects
             return IsHost && body.Role == BodyRole.Simulate && body.StreamPose.Parent != 0 && runs != null && runs(body.StreamPose.Parent);
         }
 
+        // Host: whether this game really has the object in its hand, at a wheel, or hanging from something here (the engine
+        // block on the hoist). Anything else that says it is held is a word that outlived the hold, and HandleClaim clears it.
+        private bool HeldInHandHere(SharedBody body)
+        {
+            return body.Owner != Protocol.HostPlayerId || body == held || body.Hung;
+        }
+
         private void Grab(SharedBody body)
         {
             if (IsHost)
@@ -2243,6 +2250,19 @@ namespace SummerSync.Core.Objects
             if (body == null)
             {
                 return;
+            }
+
+            if (body.Held && !HeldInHandHere(body))
+            {
+                // This game said it had the object in hand and does not. The word can outlive the hold (a vehicle let go of
+                // as it was taken, a tow that ended while what it towed was not listed), and while it stands no other machine
+                // can take the object at all: a car's driver's seat stays shut for the rest of the session. Cleared before
+                // the claim is answered, and the others are told so that what it closed opens again.
+                body.Held = false;
+                BroadcastOwner(body);
+                log.Info(
+                    LogCategory.Authority,
+                    prefix + "Object " + body.Id + " '" + body.Name + "' was still said to be in this game's hand, which holds nothing: it is free for the others again.");
             }
 
             if (body.Owner == sender)

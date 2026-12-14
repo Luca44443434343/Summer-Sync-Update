@@ -10,4 +10,10 @@
     <AssemblyName>SummerSync.Core</AssemblyName>
   </PropertyGroup>
 
+  <!-- The tests set the flags a session's own traffic sets (an object said to be held by a machine that holds nothing),
+       so that what a word that outlived its hold does to the others can be written down as a test. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="SummerSync.Core.Tests" />
+  </ItemGroup>
+
 </Project>

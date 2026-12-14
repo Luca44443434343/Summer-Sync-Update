@@ -44,8 +44,8 @@
   "horn": { "path": "LOD/Dashboard/Knobs/ButtonHorn/CarHorn", "buttons": [ { "path": "LOD/Dashboard/Knobs/ButtonHorn", "machine": "Use", "pressed": "State 1" } ] },
   "seats": [
     { "name": "front", "player": [0.39, 0.37, -0.12], "belt": "buckle", "beltPath": "LOD/Seatbelts" },
-    { "name": "rear left", "player": [-0.39, 0.37, -0.92] },
-    { "name": "rear right", "player": [0.39, 0.37, -0.92] }
+    { "name": "rear left", "player": [-0.39, 0.37, -0.92], "belt": "buckle", "beltPath": "LOD/Seatbelts", "beltMirror": false, "beltShift": [-0.02, 0.25, -0.81] },
+    { "name": "rear right", "player": [0.39, 0.37, -0.92], "belt": "buckle", "beltPath": "LOD/Seatbelts", "beltShift": [0.02, 0.25, -0.81] }
   ],
   "crash": { "head": 450, "belt": 250, "helmetTimes": 1.5 },
   "driver": {

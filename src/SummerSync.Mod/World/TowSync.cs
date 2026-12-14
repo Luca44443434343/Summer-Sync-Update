@@ -270,6 +270,10 @@ namespace SummerSync.Unity.World
             // Unity's null check is also true for a destroyed object.
             if (replication == null || hitch.Towed == null || !vehicles.IdOf(hitch.Towed, out id))
             {
+                // What was held here is let go of all the same, by the number it was given: a body left saying it hangs
+                // from something keeps it for good, and no other machine could take it again (a car whose tow ended while
+                // it was not listed among this game's vehicles).
+                LetGoLeft(replication, hitch);
                 hitch.Hung = false;
                 return;
             }
@@ -278,16 +282,40 @@ namespace SummerSync.Unity.World
             if (body == null || (hung == hitch.Hung && !hung))
             {
                 hitch.Hung = hung && body != null;
+                hitch.HungId = hitch.Hung ? id : (ushort)0;
                 return;
             }
 
             replication.SetHung(body, hung);
+            hitch.HungId = hung ? id : (ushort)0;
             if (hung != hitch.Hung)
             {
                 log.Info(LogCategory.Vehicle, "'" + hitch.Towed.name + "' is " + (hung ? "hitched to '" + hitch.Root.name + "', whose physics runs here: it is simulated here with it." : "no longer held here by the " + hitch.Label + "."));
             }
 
             hitch.Hung = hung;
+        }
+
+        // Lets go of what a hitch held, when the vehicle it towed cannot be looked up any more: the number it was given
+        // then still names it in the session.
+        private void LetGoLeft(ObjectReplication replication, Hitch hitch)
+        {
+            if (hitch.HungId == 0)
+            {
+                return;
+            }
+
+            SharedBody left = replication == null ? null : replication.Find(hitch.HungId);
+            hitch.HungId = 0;
+            if (left == null)
+            {
+                return;
+            }
+
+            replication.SetHung(left, false);
+            log.Info(
+                LogCategory.Vehicle,
+                "'" + left.Name + "' is no longer held here by the " + hitch.Label + ": what it towed is not there to look up.");
         }
 
         private sealed class Hitch
@@ -326,6 +354,9 @@ namespace SummerSync.Unity.World
 
             /// <summary>Whether what it tows is held by this machine for it.</summary>
             public bool Hung { get; set; }
+
+            /// <summary>The shared number of the body this machine holds for it, or 0.</summary>
+            public ushort HungId { get; set; }
 
             public bool Broken { get; set; }
         }

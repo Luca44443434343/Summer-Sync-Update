@@ -660,6 +660,33 @@ public class ObjectReplicationTests
     }
 
     [Fact]
+    public void A_held_word_that_outlived_its_hold_lets_another_machine_take_the_object()
+    {
+        var net = new SessionNet();
+        var host = new FakeWorld(net.Host, Yard());
+        var client = new FakeWorld(net.AddClient("Julian"), Yard());
+        net.Run(2);
+
+        // The host's game still says the crate is in its hand, and nothing here has it: a word left behind (seen on
+        // 2026-12-13: a guest could not take the host's Satsuma's wheel for a whole session). Nothing in the session can
+        // answer for it but the host, which is where the claim goes.
+        host[0].Shared.Held = true;
+        net.Run(1);
+
+        client.Grab(client[0]);
+        net.Run(2);
+
+        Assert.Equal(1, host[0].Shared.Owner);
+        Assert.True(host[0].Shared.Held);
+        Assert.Equal(1, client[0].Shared.Owner);
+        Assert.Equal(BodyRole.Simulate, client[0].Shared.Role);
+        Assert.Contains(
+            host.Log,
+            m => m.EndsWith("'" + host[0].Shared.Name + "' was still said to be in this game's hand, which holds nothing: it is free for the others again."));
+        Assert.DoesNotContain(client.Log, m => m.Contains("is in player 0's hand"));
+    }
+
+    [Fact]
     public void An_object_still_settling_can_be_picked_up_by_someone_else()
     {
         var net = new SessionNet();

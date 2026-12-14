@@ -526,6 +526,10 @@ public class VehicleDefinitionTests
         Assert.Equal(new[] { "Interior/pivot_seat_passenger" }, car.Seats[0].Needs);
         Assert.Equal(SeatBelt.Handle, car.Seats[0].Belt);
         Assert.Equal("Interior/Seatbelts", car.Seats[0].BeltPath);
+
+        // A belt is the driver's, mirrored across the vehicle, unless the file says where it goes instead.
+        Assert.True(car.Seats[0].BeltMirror);
+        Assert.Equal(new[] { 0f, 0f, 0f }, car.Seats[0].BeltShift);
         Assert.Equal(0.6f, car.Seats[1].Reach);
         Assert.Empty(car.Seats[1].Needs);
         Assert.Equal(SeatBelt.None, car.Seats[1].Belt);
@@ -533,6 +537,36 @@ public class VehicleDefinitionTests
 
         // Without the section, no seat.
         Assert.Empty(VehicleDefinition.Parse(Van).Seats);
+    }
+
+    [Fact]
+    public void A_belt_behind_the_driver_is_mirrored_or_moved_as_the_file_says()
+    {
+        VehicleDefinition car = VehicleDefinition.Parse(Seats.Replace(
+            "\"reach\": 0.6",
+            "\"reach\": 0.6, \"belt\": \"handle\", \"beltPath\": \"Interior/Seatbelts\", \"beltMirror\": false, \"beltShift\": [-0.02, 0.09, -0.65]"));
+        VehicleSeat rear = car.Seats[1];
+
+        // Same side as the driver's, and moved back to the seat: not mirrored, and moved even when it is.
+        Assert.False(rear.BeltMirror);
+        Assert.Equal(new[] { -0.02f, 0.09f, -0.65f }, rear.BeltShift);
+
+        VehicleDefinition moved = VehicleDefinition.Parse(Seats.Replace(
+            "\"reach\": 0.6",
+            "\"reach\": 0.6, \"belt\": \"handle\", \"beltPath\": \"Interior/Seatbelts\", \"beltShift\": [0.02, 0.09, -0.65]"));
+        Assert.True(moved.Seats[1].BeltMirror);
+        Assert.Equal(new[] { 0.02f, 0.09f, -0.65f }, moved.Seats[1].BeltShift);
+
+        // The Satsuma's back seats and the Ferndale's, which have no belt of their own in the game, take the driver's.
+        string folder = Path.Combine(AppContext.BaseDirectory, "data", "vehicles");
+        VehicleDefinition satsuma = VehicleDefinition.Parse(File.ReadAllText(Path.Combine(folder, "satsuma.json")));
+        Assert.Equal(new[] { SeatBelt.Handle, SeatBelt.Handle, SeatBelt.Handle }, satsuma.Seats.Select(s => s.Belt));
+        Assert.False(satsuma.Seats[1].BeltMirror);
+        Assert.True(satsuma.Seats[2].BeltMirror);
+
+        VehicleDefinition ferndale = VehicleDefinition.Parse(File.ReadAllText(Path.Combine(folder, "ferndale.json")));
+        Assert.Equal(new[] { SeatBelt.Buckle, SeatBelt.Buckle, SeatBelt.Buckle }, ferndale.Seats.Select(s => s.Belt));
+        Assert.All(ferndale.Seats, s => Assert.Equal("LOD/Seatbelts", s.BeltPath));
     }
 
     [Fact]
@@ -574,6 +608,8 @@ public class VehicleDefinitionTests
     [InlineData("\"reach\": 0.6", "\"reach\": 0", "a reach from above 0")]
     [InlineData("\"belt\": \"handle\"", "\"belt\": \"rope\"", "it can be handle, buckle or none")]
     [InlineData("\"reach\": 0.6", "\"reach\": 0.6, \"withDriver\": 1", "that is not true or false")]
+    [InlineData("\"reach\": 0.6", "\"reach\": 0.6, \"beltMirror\": 1", "that is not true or false")]
+    [InlineData("\"reach\": 0.6", "\"reach\": 0.6, \"beltShift\": [0.1, 0.2]", "as an array of 3 numbers")]
     [InlineData(", \"beltPath\": \"Interior/Seatbelts\"", "", "names a belt without the driver's")]
     [InlineData("[-0.3, 0.02, -0.72]", "[-0.3, 0.02]", "as an array of 3 numbers")]
     public void A_seat_that_is_wrong_is_refused_with_the_reason(string from, string to, string expected)

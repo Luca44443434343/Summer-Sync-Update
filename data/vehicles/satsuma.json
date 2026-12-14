@@ -55,8 +55,10 @@
   "seats": [
     { "name": "front", "player": [0.28, -0.02, -0.13], "needs": ["Interior/pivot_seat_passenger", "Interior/pivot_seat_passenger_bucket"],
       "belt": "handle", "beltPath": "Interior/Seatbelts" },
-    { "name": "rear left", "player": [-0.3, 0.02, -0.72], "needs": ["Interior/pivot_seat_rear"] },
-    { "name": "rear right", "player": [0.3, 0.02, -0.72], "needs": ["Interior/pivot_seat_rear"] }
+    { "name": "rear left", "player": [-0.3, 0.02, -0.72], "needs": ["Interior/pivot_seat_rear"],
+      "belt": "handle", "beltPath": "Interior/Seatbelts", "beltMirror": false, "beltShift": [-0.02, 0.09, -0.65] },
+    { "name": "rear right", "player": [0.3, 0.02, -0.72], "needs": ["Interior/pivot_seat_rear"],
+      "belt": "handle", "beltPath": "Interior/Seatbelts", "beltShift": [0.02, 0.09, -0.65] }
   ],
   "crash": { "head": 300, "belt": 200, "helmetTimes": 1.5 },
   "driver": {
